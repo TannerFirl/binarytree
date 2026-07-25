@@ -703,46 +703,45 @@ class Node:
              ...
             binarytree.exceptions.NodeReferenceError: cyclic node reference at index 0
         """
-        has_more_nodes = True
         nodes_seen = set()
-        current_nodes: List[Optional[Node]] = [self]
-        node_index = 0  # level-order index
+        # Track (node, level-order index) pairs for only the *real* nodes
+        # present in the tree. The previous implementation padded every
+        # level with explicit None placeholders to keep list positions
+        # aligned with level-order indexes, which made the traversal cost
+        # O(2^height) instead of O(size) for skewed/sparse trees (e.g. a
+        # long single-child chain). Computing each child's index directly
+        # from its parent's index (2 * idx + 1 / 2 * idx + 2) preserves the
+        # exact same indexes reported in error messages while only visiting
+        # actual nodes.
+        current_nodes: List[Tuple[Node, int]] = [(self, 0)]
 
-        while has_more_nodes:
+        while current_nodes:
+            next_nodes: List[Tuple[Node, int]] = []
 
-            has_more_nodes = False
-            next_nodes: List[Optional[Node]] = []
+            for node, node_index in current_nodes:
+                if node in nodes_seen:
+                    raise NodeReferenceError(
+                        f"cyclic reference at Node({node.val}) "
+                        + f"(level-order index {node_index})"
+                    )
+                if not isinstance(node, Node):
+                    raise NodeTypeError(
+                        "invalid node instance at index {}".format(node_index)
+                    )
+                if not isinstance(node.val, _NODE_VAL_TYPES):
+                    raise NodeValueError(
+                        "invalid node value at index {}".format(node_index)
+                    )
+                if not isinstance(node.value, _NODE_VAL_TYPES):  # pragma: no cover
+                    raise NodeValueError(
+                        "invalid node value at index {}".format(node_index)
+                    )
 
-            for node in current_nodes:
-                if node is None:
-                    next_nodes.append(None)
-                    next_nodes.append(None)
-                else:
-                    if node in nodes_seen:
-                        raise NodeReferenceError(
-                            f"cyclic reference at Node({node.val}) "
-                            + f"(level-order index {node_index})"
-                        )
-                    if not isinstance(node, Node):
-                        raise NodeTypeError(
-                            "invalid node instance at index {}".format(node_index)
-                        )
-                    if not isinstance(node.val, _NODE_VAL_TYPES):
-                        raise NodeValueError(
-                            "invalid node value at index {}".format(node_index)
-                        )
-                    if not isinstance(node.value, _NODE_VAL_TYPES):  # pragma: no cover
-                        raise NodeValueError(
-                            "invalid node value at index {}".format(node_index)
-                        )
-                    if node.left is not None or node.right is not None:
-                        has_more_nodes = True
-
-                    nodes_seen.add(node)
-                    next_nodes.append(node.left)
-                    next_nodes.append(node.right)
-
-                node_index += 1
+                nodes_seen.add(node)
+                if node.left is not None:
+                    next_nodes.append((node.left, 2 * node_index + 1))
+                if node.right is not None:
+                    next_nodes.append((node.right, 2 * node_index + 2))
 
             current_nodes = next_nodes
 
